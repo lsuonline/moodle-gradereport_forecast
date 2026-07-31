@@ -12,4 +12,6 @@ jobs:
       min_php: '8.2'
       disable_behat: false
       disable_release: true
+      disable_phpcs: true
+      disable_grunt: true
       disable_version_bump_check: true

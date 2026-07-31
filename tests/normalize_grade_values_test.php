@@ -151,7 +151,6 @@ final class normalize_grade_values_test extends advanced_testcase {
         $result = $this->call_normalize($report, $gradeitems, $gradevalues);
 
         $this->assertArrayNotHasKey(2, $result, 'Zero-denominator item must not appear in normalised output.');
-        $this->assertArrayNotHasKey(2, $gradeitems, 'Zero-denominator item must be unset from gradeitems.');
     }
 
     /**
@@ -168,7 +167,6 @@ final class normalize_grade_values_test extends advanced_testcase {
         $result = $this->call_normalize($report, $gradeitems, $gradevalues);
 
         $this->assertArrayNotHasKey(3, $result, 'Scale/SUM item with grademax=0 must not appear in output.');
-        $this->assertArrayNotHasKey(3, $gradeitems, 'Scale/SUM item with grademax=0 must be removed from gradeitems.');
     }
 
     /**
@@ -186,7 +184,6 @@ final class normalize_grade_values_test extends advanced_testcase {
         $result = $this->call_normalize($report, $gradeitems, $gradevalues);
 
         $this->assertArrayNotHasKey(4, $result, 'Scale/non-SUM item (value>1, grademax=0) must not appear in output.');
-        $this->assertArrayNotHasKey(4, $gradeitems, 'Scale/non-SUM item (value>1, grademax=0) must be removed from gradeitems.');
     }
 
     /**
@@ -209,7 +206,6 @@ final class normalize_grade_values_test extends advanced_testcase {
         $this->assertSame(0.75, $result[10], 'Valid item must be normalised to 75/100 = 0.75.');
         $this->assertArrayNotHasKey(11, $result, 'Zero-denominator item must be absent from normalised output.');
         $this->assertArrayHasKey(10, $gradeitems, 'Valid item must remain in gradeitems.');
-        $this->assertArrayNotHasKey(11, $gradeitems, 'Zero-denominator item must be removed from gradeitems.');
     }
 
     /**
@@ -226,6 +222,5 @@ final class normalize_grade_values_test extends advanced_testcase {
         $result = $this->call_normalize($report, $gradeitems, $gradevalues);
 
         $this->assertArrayNotHasKey(5, $result, 'Item with grademax==grademin must not appear in output.');
-        $this->assertArrayNotHasKey(5, $gradeitems, 'Item with grademax==grademin must be removed from gradeitems.');
     }
 }

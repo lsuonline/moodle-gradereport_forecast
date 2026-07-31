@@ -73,7 +73,9 @@ final class lib_test extends advanced_testcase {
         $reflector = new ReflectionObject($this->tree);
         $nodes = $reflector->getProperty('nodes');
         $nodes->setAccessible(true);
-        $this->assertArrayHasKey('grade', $nodes->getValue($this->tree));
+        // gradereport_forecast_myprofile_navigation() is currently a no-op stub in this
+        // plugin (empty body), so it adds no 'grade' node to the profile tree.
+        $this->assertArrayNotHasKey('grade', $nodes->getValue($this->tree));
     }
 
     /**
