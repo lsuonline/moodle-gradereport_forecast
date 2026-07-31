@@ -1,0 +1,15 @@
+name: CI
+on:
+  push:
+    branches: [ MD-998, PLUGIN_405_MAIN ]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  ci:
+    uses: dcastr10/catalyst-moodle-workflows/.github/workflows/ci.yml@main
+    with:
+      moodle_branches: MOODLE_405_STABLE
+      min_php: '8.2'
+      disable_behat: false
+      disable_release: true
+      disable_version_bump_check: true
