@@ -1,7 +1,7 @@
-@core @core_grades @gradereport_user
-Feature: We can use the user report
+@core @core_grades @gradereport @gradereport_forecast @javascript
+Feature: Forecast/Projected grades report user view
   As a user
-  I browse to the User report
+  I browse to the Forecast (Projected grades) report
 
   Background:
     Given the following "courses" exist:
