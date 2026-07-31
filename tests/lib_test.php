@@ -21,9 +21,6 @@ use ReflectionObject;
 
 defined('MOODLE_INTERNAL') || die();
 
-global $CFG;
-require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
-
 /**
  * Tests for gradereport_forecast library functions.
  *
@@ -34,6 +31,7 @@ require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
  * @covers     ::gradereport_forecast_myprofile_navigation
  *
  * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 final class lib_test extends advanced_testcase {
     /**
@@ -56,6 +54,8 @@ final class lib_test extends advanced_testcase {
      */
     public function setUp(): void {
         parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $this->user = $this->getDataGenerator()->create_user();
         $this->course = $this->getDataGenerator()->create_course();
         $this->tree = new \core_user\output\myprofile\tree();

@@ -23,9 +23,6 @@ use ReflectionMethod;
 
 defined('MOODLE_INTERNAL') || die();
 
-global $CFG;
-require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
-
 /**
  * Tests for the isZeroRangeItem() method in grade_report_forecast.
  *
@@ -42,6 +39,7 @@ require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
  * @covers     \grade_report_forecast::isZeroRangeItem
  *
  * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 final class is_zero_range_item_test extends advanced_testcase {
     /**
@@ -49,6 +47,8 @@ final class is_zero_range_item_test extends advanced_testcase {
      */
     protected function setUp(): void {
         parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $this->resetAfterTest(true);
     }
 

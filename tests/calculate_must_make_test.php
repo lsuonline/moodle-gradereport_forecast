@@ -23,9 +23,6 @@ use ReflectionProperty;
 
 defined('MOODLE_INTERNAL') || die();
 
-global $CFG;
-require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
-
 /**
  * Tests for the calculateMustMake() guard on empty ungradedGradeItemKey (MD-998).
  *
@@ -36,6 +33,7 @@ require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
  * @covers     \grade_report_forecast::calculateMustMake
  *
  * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 final class calculate_must_make_test extends advanced_testcase {
     /**
@@ -43,6 +41,8 @@ final class calculate_must_make_test extends advanced_testcase {
      */
     protected function setUp(): void {
         parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $this->resetAfterTest(true);
     }
 

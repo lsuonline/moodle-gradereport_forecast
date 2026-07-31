@@ -24,9 +24,6 @@ use stdClass;
 
 defined('MOODLE_INTERNAL') || die();
 
-global $CFG;
-require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
-
 /**
  * Tests for the normalizeGradeValues() method in grade_report_forecast.
  *
@@ -44,6 +41,7 @@ require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
  * @covers     \grade_report_forecast::normalizeGradeValues
  *
  * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 final class normalize_grade_values_test extends advanced_testcase {
     /**
@@ -51,6 +49,8 @@ final class normalize_grade_values_test extends advanced_testcase {
      */
     protected function setUp(): void {
         parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $this->resetAfterTest(true);
     }
 
