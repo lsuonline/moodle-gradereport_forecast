@@ -11,6 +11,7 @@ jobs:
       moodle_branches: MOODLE_405_STABLE
       min_php: '8.2'
       disable_behat: false
+      behat_suite: default
       disable_release: true
       disable_phpcs: true
       disable_grunt: true
