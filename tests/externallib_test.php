@@ -27,7 +27,6 @@ defined('MOODLE_INTERNAL') || die();
 global $CFG;
 
 require_once($CFG->dirroot . '/webservice/tests/helpers.php');
-require_once($CFG->dirroot . '/grade/report/forecast/externallib.php');
 
 /**
  * User grade report functions unit tests.
@@ -39,8 +38,18 @@ require_once($CFG->dirroot . '/grade/report/forecast/externallib.php');
  * @covers     \gradereport_forecast_external
  *
  * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
 final class externallib_test extends externallib_advanced_testcase {
+    /**
+     * Load the plugin external functions inside the isolated test process.
+     */
+    protected function setUp(): void {
+        parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/externallib.php');
+    }
+
     /**
      * Loads some data to be used by the different tests.
      *
