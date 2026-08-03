@@ -58,6 +58,26 @@ Feature: Forecast (projected grades) report
     And "//td[contains(@class,'fcst-course')]//img[contains(@src,'spinner')]" "xpath_element" should not exist
 
   @javascript
+  Scenario: MD-998 Filling one of two ungraded items pops the must-make modal
+    # Robert's scenario: with the must-make feature enabled and exactly one item left
+    # ungraded, entering a hypothetical grade for the OTHER item must surface the
+    # "must make" modal telling the student what score they still need per letter grade.
+    Given the following config values are set as admin:
+      | grade_report_forecast_mustmakeenabled | 1 |
+    And the following "activities" exist:
+      | activity | course | idnumber | name     | grade |
+      | assign   | C1     | a1       | Task one | 10    |
+      | assign   | C1     | a2       | Task two | 10    |
+    When I am on the "Course 1" "grades > Forecast report > view" page logged in as "student1"
+    And I wait until the page is ready
+    # Two ungraded inputs exist; fill the first one, leaving exactly one item ungraded.
+    And I set the field with xpath "(//input[starts-with(@name,'input-gradeitem-')])[1]" to "8"
+    And I wait "3" seconds
+    Then "#mustMakeModal" "css_element" should be visible
+    # The letter-boundary cells must be populated (not blank) with the required score / check / X.
+    And "//td[starts-with(@id,'must-make-letter-id-')][normalize-space(.)!='']" "xpath_element" should exist
+
+  @javascript
   Scenario: MD-998 Entering a hypothetical grade updates the projected course total without error
     Given the following "activities" exist:
       | activity | course | idnumber | name          | grade |
