@@ -223,4 +223,46 @@ final class normalize_grade_values_test extends advanced_testcase {
 
         $this->assertArrayNotHasKey(5, $result, 'Item with grademax==grademin must not appear in output.');
     }
+    /**
+     * Data for odd (non-zero-based) grade ranges, checked against core grade_category::aggregate_grades():
+     * Natural assumes grademin 0, every other aggregation maps grademin..grademax onto 0..1.
+     *
+     * @return array
+     */
+    public static function odd_range_provider(): array {
+        return [
+            'natural, -10..10 graded 10' => [10, -10, GRADE_TYPE_VALUE, GRADE_AGGREGATE_SUM, 10, 1.0],
+            'simple weighted, -10..10 graded 0' => [10, -10, GRADE_TYPE_VALUE, GRADE_AGGREGATE_WEIGHTED_MEAN2, 0, 0.5],
+            'natural, 50..100 graded 100' => [100, 50, GRADE_TYPE_VALUE, GRADE_AGGREGATE_SUM, 100, 1.0],
+            'mean, 50..100 graded 75' => [100, 50, GRADE_TYPE_VALUE, GRADE_AGGREGATE_MEAN, 75, 0.5],
+            'natural, scale 1..4 graded 2' => [4, 1, GRADE_TYPE_SCALE, GRADE_AGGREGATE_SUM, 2, 0.5],
+            'mean, scale 1..4 graded 2' => [4, 1, GRADE_TYPE_SCALE, GRADE_AGGREGATE_MEAN, 2, 1 / 3],
+        ];
+    }
+
+    /**
+     * Items whose grademin is not 0 must be normalised the way core does it. Before the fix a 50..100 item graded 100
+     * normalised to 2.0 (the course total showed 125% and an A for a student on 75%).
+     *
+     * @dataProvider odd_range_provider
+     * @param float $max
+     * @param float $min
+     * @param int $type
+     * @param int $aggregation
+     * @param float $value
+     * @param float $expected
+     */
+    public function test_odd_ranges_normalise_like_core(float $max, float $min, int $type, int $aggregation,
+            float $value, float $expected): void {
+        $report = $this->make_report_stub();
+        $item = $this->make_grade_item_mock($max, $min, $type, $aggregation);
+        $gradeitems = [7 => $item];
+
+        $result = $this->call_normalize($report, $gradeitems, [7 => $value]);
+
+        $this->assertEqualsWithDelta($expected, $result[7], 0.000001);
+        $this->assertEqualsWithDelta(
+            \grade_grade::standardise_score($value, $aggregation == GRADE_AGGREGATE_SUM ? 0 : $min, $max, 0, 1),
+            $result[7], 0.000001, 'Must match core standardise_score().');
+    }
 }

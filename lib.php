@@ -911,7 +911,7 @@ class grade_report_forecast extends grade_report {
      * @return decimal  (from 0.0000 to 1.0000)
      */
     private function getCategoryGradeAggregate($gradeCategory, $gradeItems, $gradeItemValues, $normalizeValues = true) {
-        $gradeItemValues = ($normalizeValues) ? $this->normalizeGradeValues($gradeItems, $gradeItemValues) : $gradeItemValues;
+        $gradeItemValues = ($normalizeValues) ? $this->normalizeGradeValues($gradeItems, $gradeItemValues, $gradeCategory) : $gradeItemValues;
 
         // BEGIN LSU MD-998: Nothing left to aggregate (only zero-range items, or nothing graded with
         // "exclude empty grades"). Core divides by the item count for mean aggregations and would throw
@@ -930,46 +930,25 @@ class grade_report_forecast extends grade_report {
      * 
      * @param  array  $gradeItems  grade_item_id => grade_item
      * @param  array  $gradeValues  grade_item_id => value
+     * @param  grade_category|null  $gradeCategory  the category doing the aggregation (defaults to each item's parent)
      * @return array
      */
-    private function normalizeGradeValues($gradeItems , $gradeValues) {
+    private function normalizeGradeValues($gradeItems , $gradeValues, $gradeCategory = null) {
         $normalizedValues = [];
-        
-        foreach ($gradeValues as $id => $value) {
-            // if this grade item is using a scale
-            if ($this->isScaleItem($gradeItems[$id])) {
-                if ($gradeItems[$id]->get_parent_category()->aggregation == GRADE_AGGREGATE_SUM) {
-                    // Begin LSU MD-998
-                    if ($this->isZeroRangeItem($gradeItems[$id])) {
-                        unset($gradeItems[$id]);
-                        continue;
-                    }
-                    // End LSU MD-998
-                    $normalizedValues[$id] = $value / $gradeItems[$id]->grademax;
-                } else {
-                    if ($value > 1) {
-                        // Begin LSU MD-998
-                        if ($this->isZeroRangeItem($gradeItems[$id])) {
-                            unset($gradeItems[$id]);
-                            continue;
-                        }
-                        // End LSU MD-998
-                        $normalizedValues[$id] = $value / $gradeItems[$id]->grademax;
-                    } else {
-                        $normalizedValues[$id] = 0;
-                    }
-                }
-            } else {
-                // normalize using the item's max & min
-                // Begin LSU MD-998
-                if ($this->isZeroRangeItem($gradeItems[$id])) {
-                    unset($gradeItems[$id]);
-                    continue;
-                }
-                // End LSU MD-998
-                $normalizedValues[$id] = $value / ($gradeItems[$id]->grademax - $gradeItems[$id]->grademin);
-            }
 
+        foreach ($gradeValues as $id => $value) {
+            // BEGIN LSU MD-998: Normalise exactly like core grade_category::aggregate_grades() does before it calls
+            // aggregate_values_and_adjust_bounds(): Natural assumes a grademin of 0, every other aggregation maps
+            // grademin..grademax onto 0..1. The old maths (value / (max - min), and value / max for scales) was only
+            // right when grademin was 0, so a 50-100 item graded 100 counted as 200% and a -10..10 item graded 10
+            // as 50%. Zero-range items (grademax <= grademin) are still left out, as before.
+            if ($this->isZeroRangeItem($gradeItems[$id])) {
+                continue;
+            }
+            $aggregation = $gradeCategory ? $gradeCategory->aggregation : $gradeItems[$id]->get_parent_category()->aggregation;
+            $min = ($aggregation == GRADE_AGGREGATE_SUM) ? 0 : $gradeItems[$id]->grademin;
+            $normalizedValues[$id] = grade_grade::standardise_score($value, $min, $gradeItems[$id]->grademax, 0, 1);
+            // END LSU MD-998.
         }
         
         return $normalizedValues;
