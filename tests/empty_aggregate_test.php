@@ -49,6 +49,8 @@ final class empty_aggregate_test extends advanced_testcase {
         global $CFG;
         require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $CFG->manipulate_categories = 0;
+        // LSU core only recomputes manual grade items when this is on; harmless on upstream.
+        $CFG->grade_item_manual_recompute = 1;
         $this->resetAfterTest(true);
     }
 
