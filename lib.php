@@ -153,6 +153,11 @@ class grade_report_forecast extends grade_report {
      */
     public $ungradedGradeItemKey;
 
+    // BEGIN LSU MD-998: The item the must-make search fills in, frozen for the whole search.
+    /** @var int|string|null */
+    public $mustMakeItemKey = null;
+    // END LSU MD-998.
+
     /*
      * An array of DOM element ids, grouped by course letters "boundary", with corresponding grade output string
      * 
@@ -502,10 +507,24 @@ class grade_report_forecast extends grade_report {
         }
         // END LSU MD-998.
 
+        // BEGIN LSU MD-998: Freeze the target item before searching. getCategoryGradeItemValuesArray() reassigns
+        // ungradedGradeItemKey on every recalculation, so with a second ungraded item the student has no input for
+        // (e.g. a hidden one) the search wrote its attempts into the wrong item and the modal showed nonsense
+        // ("D needs 100" when 40 was enough). Prefer the one input the page posted blank, i.e. the item the student
+        // is actually looking at.
+        $targetKey = $this->ungradedGradeItemKey;
+        $blank = $this->inputData['blankItemIds'] ?? [];
+        if (count($blank) == 1) {
+            $targetKey = reset($blank);
+        }
+
         // get the sole missing item
-        $missingItem = grade_item::fetch(['id' => $this->ungradedGradeItemKey]);
+        $missingItem = grade_item::fetch(['id' => $targetKey, 'courseid' => $this->courseid]);
 
         if ($missingItem) {
+            $this->mustMakeItemKey = (int) $missingItem->id;
+            $mustMakeArray = [];
+        // END LSU MD-998.
             // first, determine if the user will outright pass all boundaries with a zero
             // if ($this->calculateTotalWithUngradedValue(0) >= $this->courseGradeBoundaryHigh) {
             //     // if so, return all checks as results
@@ -531,6 +550,10 @@ class grade_report_forecast extends grade_report {
 
             // set must make array
             $this->mustMakeArray = $mustMakeArray;
+
+            // BEGIN LSU MD-998: Report the item the numbers belong to.
+            $this->ungradedGradeItemKey = $this->mustMakeItemKey;
+            // END LSU MD-998.
         }
     }
 
@@ -554,31 +577,28 @@ class grade_report_forecast extends grade_report {
             return $this->getSymbolXMark();
         }
 
-        // if not, try a binary search attempt and return result
-        $left = $minValue;
-        $right = $maxValue;
+        // BEGIN LSU MD-998: Lower-bound search for the smallest whole-number grade that reaches the boundary.
+        // The old search only stopped when the (floored) course percentage hit the boundary EXACTLY and otherwise
+        // returned the X mark. When one point of the missing item moves the total by more than one percent (e.g. a
+        // 0-5 item worth half the course) the exact value is never hit, so the modal said "impossible" for letters
+        // the student can reach (A with 5/5 = 100% was shown as X). The max value is known to pass at this point.
+        $best = $maxValue;
+        $left = (int) floor($minValue) + 1;
+        $right = (int) ceil($maxValue) - 1;
 
         while ($left <= $right) {
-            $attempt = floor(($left + $right)/2);
+            $attempt = (int) floor(($left + $right) / 2);
 
-            $calc = $this->calculateTotalWithUngradedValue($attempt);
-            
-            if ($calc == $minimumGradeValueBoundary) {
-                // once we find a good result, decrement the attempt value until we hit the floor
-                while ($this->calculateTotalWithUngradedValue($attempt - 1) >= $minimumGradeValueBoundary) {
-                    $attempt--;
-                }
-
-                return $attempt;
-            } elseif ($calc > $minimumGradeValueBoundary) {
+            if ($this->calculateTotalWithUngradedValue($attempt) >= $minimumGradeValueBoundary) {
+                $best = $attempt;
                 $right = $attempt - 1;
-            } elseif ($calc < $minimumGradeValueBoundary) {
+            } else {
                 $left = $attempt + 1;
             }
         }
 
-        // return fail notification
-        return $this->getSymbolXMark();
+        return ($best == floor($best)) ? (int) $best : (float) $best;
+        // END LSU MD-998.
     }
 
     /**
@@ -610,7 +630,9 @@ class grade_report_forecast extends grade_report {
         $this->itemAggregates = [];
 
         // add the grade value to the stored grade input index
-        $this->inputData['grades'][$this->ungradedGradeItemKey] = $gradeItemValue;
+        // BEGIN LSU MD-998: always write to the frozen must-make item (see calculateMustMake()).
+        $this->inputData['grades'][$this->mustMakeItemKey ?? $this->ungradedGradeItemKey] = $gradeItemValue;
+        // END LSU MD-998.
             
         // recalculate all categories
         // @TODO: for optimization, only calculate necessary (affected) categories!!!
@@ -1114,6 +1136,7 @@ class grade_report_forecast extends grade_report {
      */
     private function formatRawInputData($data) {
         $grades = [];
+        $blankItemIds = [];
         $totalUngradedItemCount = 0;
 
         // iterate through each POSTed form element
@@ -1125,17 +1148,25 @@ class grade_report_forecast extends grade_report {
                 // increment the total available grade item count
                 $totalUngradedItemCount++;
 
-                // if a value has been input, format and add to results array
-                if ($value != '') {
-                    $grades[str_replace($this->getGradeItemInputPrefix(), '', $key)] = $value;
+                // BEGIN LSU MD-998: Remember which inputs were posted blank (the must-make target), and only accept
+                // finite numbers. Anything else ("0x10" passes the page's jQuery isNumeric check, "abc", arrays) used
+                // to reach the arithmetic and return a 500 with a stack trace, leaving the totals spinning forever.
+                $itemid = str_replace($this->getGradeItemInputPrefix(), '', $key);
+                if ($value === '') {
+                    $blankItemIds[] = $itemid;
+                } else if (is_string($value) && is_numeric(trim($value)) && is_finite((float) $value)) {
+                    // if a value has been input, format and add to results array
+                    $grades[$itemid] = (float) $value;
                 }
+                // END LSU MD-998.
             }
         }
 
         $formattedInputData = [
             'grades' => $grades,
             'totalUngradedItemCount' => $totalUngradedItemCount,
-            'inputGradeItemCount' => count($grades)
+            'inputGradeItemCount' => count($grades),
+            'blankItemIds' => $blankItemIds,
         ];
 
         return $formattedInputData;
