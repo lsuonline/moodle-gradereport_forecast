@@ -65,6 +65,9 @@ final class zero_range_render_test extends advanced_testcase {
         $zero = $gen->create_grade_item(['courseid' => $course->id, 'itemname' => 'Zero max item',
             'gradetype' => GRADE_TYPE_VALUE, 'grademax' => 0, 'grademin' => 0]);
 
+        // Freshly created items are flagged needsupdate; without a regrade every cell renders "Error".
+        grade_regrade_final_grades($course->id);
+
         $this->setUser($student);
         $report = new grade_report_forecast($course->id, null, context_course::instance($course->id), $student->id);
         $this->assertTrue((bool) $report->fill_table());
