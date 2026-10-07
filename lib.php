@@ -913,6 +913,14 @@ class grade_report_forecast extends grade_report {
     private function getCategoryGradeAggregate($gradeCategory, $gradeItems, $gradeItemValues, $normalizeValues = true) {
         $gradeItemValues = ($normalizeValues) ? $this->normalizeGradeValues($gradeItems, $gradeItemValues) : $gradeItemValues;
 
+        // BEGIN LSU MD-998: Nothing left to aggregate (only zero-range items, or nothing graded with
+        // "exclude empty grades"). Core divides by the item count for mean aggregations and would throw
+        // DivisionByZeroError; core's own gradebook shows no grade here, so do the same.
+        if (empty($gradeItemValues)) {
+            return false;
+        }
+        // END LSU MD-998.
+
         $aggregate = $gradeCategory->aggregate_values_and_adjust_bounds($gradeItemValues, $gradeItems);
 
         return ( ! is_null($aggregate)) ? $aggregate : false;
@@ -1009,6 +1017,11 @@ class grade_report_forecast extends grade_report {
      * @return void
      */
     private function storeItemAggregate($itemId, $aggregate) {
+        // BEGIN LSU MD-998: No aggregate (empty category) - leave it unstored so parents treat it as ungraded.
+        if ($aggregate === false) {
+            return;
+        }
+        // END LSU MD-998.
         $this->itemAggregates[$itemId] = [
             'grade' => $aggregate['grade'],
             'grademin' => $aggregate['grademin'],
@@ -1026,6 +1039,11 @@ class grade_report_forecast extends grade_report {
      * @return string
      */
     private function formatItemAggregateDisplay($gradeItem, $aggregate, $transformOnly = '') {
+        // BEGIN LSU MD-998: No aggregate (empty category) - show the plain no-grade marker.
+        if ($aggregate === false) {
+            return ($transformOnly == 'percentage-value') ? 0 : '-';
+        }
+        // END LSU MD-998.
         $value = $aggregate['grade'];
 
         if ($transformOnly == 'percentage-value') {
@@ -1774,7 +1792,8 @@ function gradereport_forecast_myprofile_navigation(core_user\output\myprofile\tr
 /**
  * Whether the current user may see the projected grades of $userid in $course.
  *
- * Mirrors the gate in index.php: graders (moodle/grade:viewall in the course) may view anyone,
+ * Mirrors the gate in index.php: graders (moodle/grade:viewall in the course) may view anyone
+ * (only users sharing a group with them under separate groups without accessallgroups),
  * a user may view their own forecast when it is enabled for students and the course shows grades,
  * and a mentor/parent may view a user they hold moodle/grade:viewall over in the user context.
  * io.php previously only called require_login(), so any logged-in user could POST another
@@ -1795,6 +1814,13 @@ function gradereport_forecast_can_view_user($course, context_course $context, in
         return false;
     }
     if (has_capability('moodle/grade:viewall', $context)) {
+        // Separate groups: like index.php, a grader without accessallgroups only sees users in their groups.
+        if ($userid != $USER->id && groups_get_course_groupmode($course) == SEPARATEGROUPS
+                && !has_capability('moodle/site:accessallgroups', $context)) {
+            $mygroups = array_keys(groups_get_all_groups($course->id, $USER->id));
+            $theirgroups = array_keys(groups_get_all_groups($course->id, $userid));
+            return (bool) array_intersect($mygroups, $theirgroups);
+        }
         return true;
     }
     if ($userid == $USER->id) {

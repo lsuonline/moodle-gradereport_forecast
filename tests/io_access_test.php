@@ -109,4 +109,38 @@ final class io_access_test extends advanced_testcase {
         $this->setAdminUser();
         $this->assertFalse(gradereport_forecast_can_view_user($course, $context, 999999));
     }
+
+    /**
+     * Under separate groups, a non-editing teacher without accessallgroups only sees their own groups.
+     */
+    public function test_separate_groups_teacher_limited_to_own_group(): void {
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['showgrades' => 1, 'groupmode' => SEPARATEGROUPS, 'groupmodeforce' => 1]);
+        $context = context_course::instance($course->id);
+        $teacher = $gen->create_user();
+        $mine = $gen->create_user();
+        $theirs = $gen->create_user();
+        $gen->enrol_user($teacher->id, $course->id, 'teacher');
+        $gen->enrol_user($mine->id, $course->id, 'student');
+        $gen->enrol_user($theirs->id, $course->id, 'student');
+        $ga = $gen->create_group(['courseid' => $course->id]);
+        $gb = $gen->create_group(['courseid' => $course->id]);
+        $gen->create_group_member(['groupid' => $ga->id, 'userid' => $teacher->id]);
+        $gen->create_group_member(['groupid' => $ga->id, 'userid' => $mine->id]);
+        $gen->create_group_member(['groupid' => $gb->id, 'userid' => $theirs->id]);
+
+        $this->setUser($teacher);
+        $this->assertTrue(gradereport_forecast_can_view_user($course, $context, $mine->id));
+        $this->assertFalse(gradereport_forecast_can_view_user($course, $context, $theirs->id));
+    }
+
+    /**
+     * A student cannot use it when the course hides the gradebook from students.
+     */
+    public function test_student_blocked_when_showgrades_off(): void {
+        [$course, $context, , $s1] = $this->build();
+        $course->showgrades = 0;
+        $this->setUser($s1);
+        $this->assertFalse(gradereport_forecast_can_view_user($course, $context, $s1->id));
+    }
 }

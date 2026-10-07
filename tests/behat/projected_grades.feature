@@ -47,6 +47,11 @@ Feature: Forecast (projected grades) report
     And the following "grade grades" exist:
       | gradeitem   | user     | grade |
       | Graded task | student1 | 75.00 |
+    # Grade the zero-max item too (H5P writes a 0 on attempt): an ungraded zero-max item is
+    # filtered out before the old division, so only a graded one reaches the divide-by-zero.
+    And the following "grade grades" exist:
+      | gradeitem     | user     | grade |
+      | Zero max item | student1 | 0.00  |
     When I am on the "Course 1" "grades > Forecast report > view" page logged in as "student1"
     Then I should see "Zero max item"
     And I should see "Graded task"
