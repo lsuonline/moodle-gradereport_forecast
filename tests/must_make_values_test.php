@@ -38,6 +38,7 @@ final class must_make_values_test extends advanced_testcase {
         parent::setUp();
         global $CFG;
         require_once($CFG->libdir . '/gradelib.php');
+        require_once($CFG->dirroot . '/grade/lib.php');
         require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         // LSU core: is_raw_used() reads manipulate_categories, and manual-item grades need the recompute flag.
         $CFG->manipulate_categories = 0;

@@ -230,13 +230,15 @@ final class normalize_grade_values_test extends advanced_testcase {
      * @return array
      */
     public static function odd_range_provider(): array {
+        // Literal values: data providers run at collection time, before gradelib constants exist
+        // (type 1 = GRADE_TYPE_VALUE, 2 = SCALE; aggregation 13 = SUM, 11 = WEIGHTED_MEAN2, 0 = MEAN).
         return [
-            'natural, -10..10 graded 10' => [10, -10, GRADE_TYPE_VALUE, GRADE_AGGREGATE_SUM, 10, 1.0],
-            'simple weighted, -10..10 graded 0' => [10, -10, GRADE_TYPE_VALUE, GRADE_AGGREGATE_WEIGHTED_MEAN2, 0, 0.5],
-            'natural, 50..100 graded 100' => [100, 50, GRADE_TYPE_VALUE, GRADE_AGGREGATE_SUM, 100, 1.0],
-            'mean, 50..100 graded 75' => [100, 50, GRADE_TYPE_VALUE, GRADE_AGGREGATE_MEAN, 75, 0.5],
-            'natural, scale 1..4 graded 2' => [4, 1, GRADE_TYPE_SCALE, GRADE_AGGREGATE_SUM, 2, 0.5],
-            'mean, scale 1..4 graded 2' => [4, 1, GRADE_TYPE_SCALE, GRADE_AGGREGATE_MEAN, 2, 1 / 3],
+            'natural, -10..10 graded 10' => [10, -10, 1, 13, 10, 1.0],
+            'simple weighted, -10..10 graded 0' => [10, -10, 1, 11, 0, 0.5],
+            'natural, 50..100 graded 100' => [100, 50, 1, 13, 100, 1.0],
+            'mean, 50..100 graded 75' => [100, 50, 1, 0, 75, 0.5],
+            'natural, scale 1..4 graded 2' => [4, 1, 2, 13, 2, 0.5],
+            'mean, scale 1..4 graded 2' => [4, 1, 2, 0, 2, 1 / 3],
         ];
     }
 
