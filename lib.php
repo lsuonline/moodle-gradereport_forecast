@@ -1592,8 +1592,14 @@ class grade_report_forecast extends grade_report {
                         if (strpos($this->tabledata[$i][$name]['class'], ' item ')) {
                             $placeholder = isset($this->tabledata[$i][$name]['placeholder']) ? $this->tabledata[$i][$name]['placeholder'] : 'Enter grade';
                             $inputName = isset($this->tabledata[$i][$name]['inputName']) ? $this->tabledata[$i][$name]['inputName'] : 'default-input-gradeitem';
-                            
-                            if ($this->tabledata[$i][$name]['isScaleItem']) {
+
+                            // BEGIN LSU MD-998: A zero-range item (e.g. H5P, max grade 0) is rendered "static"
+                            // with an empty input name. Do not draw a nameless, unwired text box the student can
+                            // type into with no effect; show the plain "no grade" dash instead.
+                            if ($inputName === '') {
+                                $content = '-';
+                            } else if ($this->tabledata[$i][$name]['isScaleItem']) {
+                            // END LSU MD-998.
                                 $content = '<select name="' . $inputName . '">';
                                 
                                 $content .= '<option value="">Select</option>';
@@ -1763,3 +1769,39 @@ function grade_report_forecast_profilereport($course, $user, $viewasuser = false
  * @param stdClass $course Course object
  */
 function gradereport_forecast_myprofile_navigation(core_user\output\myprofile\tree $tree, $user, $iscurrentuser, $course) {}
+
+// BEGIN LSU MD-998: Access check shared by the AJAX endpoint (io.php).
+/**
+ * Whether the current user may see the projected grades of $userid in $course.
+ *
+ * Mirrors the gate in index.php: graders (moodle/grade:viewall in the course) may view anyone,
+ * a user may view their own forecast when it is enabled for students and the course shows grades,
+ * and a mentor/parent may view a user they hold moodle/grade:viewall over in the user context.
+ * io.php previously only called require_login(), so any logged-in user could POST another
+ * user's id (and any course id) and read that user's projected totals.
+ *
+ * @param stdClass $course
+ * @param context_course $context
+ * @param int $userid The user whose forecast is requested.
+ * @return bool
+ */
+function gradereport_forecast_can_view_user($course, context_course $context, int $userid): bool {
+    global $CFG, $DB, $USER;
+
+    if (!has_capability('gradereport/forecast:view', $context)) {
+        return false;
+    }
+    if (empty($userid) || isguestuser($userid) || !$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])) {
+        return false;
+    }
+    if (has_capability('moodle/grade:viewall', $context)) {
+        return true;
+    }
+    if ($userid == $USER->id) {
+        $default = $CFG->grade_report_forecast_enabledforstudents ?? 1;
+        $enabled = grade_get_setting($course->id, 'report_forecast_enabledforstudents', $default);
+        return !empty($enabled) && !empty($course->showgrades) && has_capability('moodle/grade:view', $context);
+    }
+    return !empty($course->showgrades) && has_capability('moodle/grade:viewall', context_user::instance($userid));
+}
+// END LSU MD-998.
