@@ -30,15 +30,22 @@ require_once $CFG->dirroot.'/grade/report/forecast/lib.php';
 $courseid = required_param('courseid', PARAM_INT);
 $userid = required_param('userid', PARAM_INT);
 
-require_login();
-
+// BEGIN LSU MD-998: Enforce the same access rules as index.php. Previously only require_login() ran,
+// so any logged-in user could read any other user's projected totals in any course.
 if ( ! $course = $DB->get_record('course', array('id' => $courseid))) {
-    moodle_exception('nocourseid');
+    throw new moodle_exception('nocourseid');
 }
+
+require_login($course);
 
 $gpr = new grade_plugin_return(['type' => 'report', 'plugin' => 'forecast', 'courseid' => $courseid, 'userid' => $userid]);
 $context = context_course::instance($courseid);
 $PAGE->set_context($context);
+
+if (!gradereport_forecast_can_view_user($course, $context, $userid)) {
+    throw new moodle_exception('nopermissiontouseforecast', 'gradereport_forecast');
+}
+// END LSU MD-998.
 
 // get report instance with injected grade item input
 $report = new grade_report_forecast($courseid, $gpr, $context, $userid, null, $_POST);

@@ -57,8 +57,10 @@ if (empty($userid)) {
 
 $enabled = grade_get_setting($courseid, 'report_forecast_enabledforstudents', $CFG->grade_report_forecast_enabledforstudents);
 $view_all = has_capability('moodle/grade:viewall', $context);
-$view_own = $userid == $USER->id and has_capability('moodle/grade:view', $context) and $course->showgrades;
-$view_user = has_capability('moodle/grade:viewall', context_user::instance($userid)) and $course->showgrades;
+// BEGIN LSU MD-998: '=' binds tighter than 'and', so showgrades and grade:view were silently ignored.
+$view_own = $userid == $USER->id && has_capability('moodle/grade:view', $context) && $course->showgrades;
+$view_user = has_capability('moodle/grade:viewall', context_user::instance($userid)) && $course->showgrades;
+// END LSU MD-998.
 $url = $CFG->wwwroot . '/course/view.php?id=' . $courseid;
 
 if (!($view_all or ($view_own && $enabled) or $view_user)) {

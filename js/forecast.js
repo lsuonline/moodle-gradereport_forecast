@@ -89,7 +89,10 @@ function getMustMakeElement(id) {
  * @return bool
  */
 function isValidEventInput(event) {
-    return ($.isNumeric(event.target.value)) ? true : false;
+    // BEGIN LSU MD-998: plain decimal numbers only. $.isNumeric() also accepts hex ("0x10"), which parseFloat()
+    // reads as 0 (so it passed the range check) while the server could not use it.
+    return /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(event.target.value);
+    // END LSU MD-998.
 
     var key = event.keyCode;
 
@@ -143,7 +146,11 @@ function getElementFcstValue(element, key) {
         var cl = classes[i];
 
         if (cl.substring(0, 8) === key) {
-            return cl.split('-').reverse()[0];
+            // BEGIN LSU MD-998: keep the sign of a negative bound. "grade-min--10.00000".split('-') ends in
+            // "10.00000", so a -10..10 item rejected every value except 10 as out of range.
+            var match = cl.match(/-(-?[0-9.]+)$/);
+            return match ? match[1] : cl.split('-').reverse()[0];
+            // END LSU MD-998.
         }
     }
 

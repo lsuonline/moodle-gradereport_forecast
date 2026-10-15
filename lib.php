@@ -153,6 +153,11 @@ class grade_report_forecast extends grade_report {
      */
     public $ungradedGradeItemKey;
 
+    // BEGIN LSU MD-998: The item the must-make search fills in, frozen for the whole search.
+    /** @var int|string|null */
+    public $mustMakeItemKey = null;
+    // END LSU MD-998.
+
     /*
      * An array of DOM element ids, grouped by course letters "boundary", with corresponding grade output string
      * 
@@ -502,10 +507,24 @@ class grade_report_forecast extends grade_report {
         }
         // END LSU MD-998.
 
+        // BEGIN LSU MD-998: Freeze the target item before searching. getCategoryGradeItemValuesArray() reassigns
+        // ungradedGradeItemKey on every recalculation, so with a second ungraded item the student has no input for
+        // (e.g. a hidden one) the search wrote its attempts into the wrong item and the modal showed nonsense
+        // ("D needs 100" when 40 was enough). Prefer the one input the page posted blank, i.e. the item the student
+        // is actually looking at.
+        $targetKey = $this->ungradedGradeItemKey;
+        $blank = $this->inputData['blankItemIds'] ?? [];
+        if (count($blank) == 1) {
+            $targetKey = reset($blank);
+        }
+
         // get the sole missing item
-        $missingItem = grade_item::fetch(['id' => $this->ungradedGradeItemKey]);
+        $missingItem = grade_item::fetch(['id' => $targetKey, 'courseid' => $this->courseid]);
 
         if ($missingItem) {
+            $this->mustMakeItemKey = (int) $missingItem->id;
+            $mustMakeArray = [];
+        // END LSU MD-998.
             // first, determine if the user will outright pass all boundaries with a zero
             // if ($this->calculateTotalWithUngradedValue(0) >= $this->courseGradeBoundaryHigh) {
             //     // if so, return all checks as results
@@ -531,6 +550,10 @@ class grade_report_forecast extends grade_report {
 
             // set must make array
             $this->mustMakeArray = $mustMakeArray;
+
+            // BEGIN LSU MD-998: Report the item the numbers belong to.
+            $this->ungradedGradeItemKey = $this->mustMakeItemKey;
+            // END LSU MD-998.
         }
     }
 
@@ -554,31 +577,28 @@ class grade_report_forecast extends grade_report {
             return $this->getSymbolXMark();
         }
 
-        // if not, try a binary search attempt and return result
-        $left = $minValue;
-        $right = $maxValue;
+        // BEGIN LSU MD-998: Lower-bound search for the smallest whole-number grade that reaches the boundary.
+        // The old search only stopped when the (floored) course percentage hit the boundary EXACTLY and otherwise
+        // returned the X mark. When one point of the missing item moves the total by more than one percent (e.g. a
+        // 0-5 item worth half the course) the exact value is never hit, so the modal said "impossible" for letters
+        // the student can reach (A with 5/5 = 100% was shown as X). The max value is known to pass at this point.
+        $best = $maxValue;
+        $left = (int) floor($minValue) + 1;
+        $right = (int) ceil($maxValue) - 1;
 
         while ($left <= $right) {
-            $attempt = floor(($left + $right)/2);
+            $attempt = (int) floor(($left + $right) / 2);
 
-            $calc = $this->calculateTotalWithUngradedValue($attempt);
-            
-            if ($calc == $minimumGradeValueBoundary) {
-                // once we find a good result, decrement the attempt value until we hit the floor
-                while ($this->calculateTotalWithUngradedValue($attempt - 1) >= $minimumGradeValueBoundary) {
-                    $attempt--;
-                }
-
-                return $attempt;
-            } elseif ($calc > $minimumGradeValueBoundary) {
+            if ($this->calculateTotalWithUngradedValue($attempt) >= $minimumGradeValueBoundary) {
+                $best = $attempt;
                 $right = $attempt - 1;
-            } elseif ($calc < $minimumGradeValueBoundary) {
+            } else {
                 $left = $attempt + 1;
             }
         }
 
-        // return fail notification
-        return $this->getSymbolXMark();
+        return ($best == floor($best)) ? (int) $best : (float) $best;
+        // END LSU MD-998.
     }
 
     /**
@@ -610,7 +630,9 @@ class grade_report_forecast extends grade_report {
         $this->itemAggregates = [];
 
         // add the grade value to the stored grade input index
-        $this->inputData['grades'][$this->ungradedGradeItemKey] = $gradeItemValue;
+        // BEGIN LSU MD-998: always write to the frozen must-make item (see calculateMustMake()).
+        $this->inputData['grades'][$this->mustMakeItemKey ?? $this->ungradedGradeItemKey] = $gradeItemValue;
+        // END LSU MD-998.
             
         // recalculate all categories
         // @TODO: for optimization, only calculate necessary (affected) categories!!!
@@ -911,7 +933,15 @@ class grade_report_forecast extends grade_report {
      * @return decimal  (from 0.0000 to 1.0000)
      */
     private function getCategoryGradeAggregate($gradeCategory, $gradeItems, $gradeItemValues, $normalizeValues = true) {
-        $gradeItemValues = ($normalizeValues) ? $this->normalizeGradeValues($gradeItems, $gradeItemValues) : $gradeItemValues;
+        $gradeItemValues = ($normalizeValues) ? $this->normalizeGradeValues($gradeItems, $gradeItemValues, $gradeCategory) : $gradeItemValues;
+
+        // BEGIN LSU MD-998: Nothing left to aggregate (only zero-range items, or nothing graded with
+        // "exclude empty grades"). Core divides by the item count for mean aggregations and would throw
+        // DivisionByZeroError; core's own gradebook shows no grade here, so do the same.
+        if (empty($gradeItemValues)) {
+            return false;
+        }
+        // END LSU MD-998.
 
         $aggregate = $gradeCategory->aggregate_values_and_adjust_bounds($gradeItemValues, $gradeItems);
 
@@ -922,46 +952,25 @@ class grade_report_forecast extends grade_report {
      * 
      * @param  array  $gradeItems  grade_item_id => grade_item
      * @param  array  $gradeValues  grade_item_id => value
+     * @param  grade_category|null  $gradeCategory  the category doing the aggregation (defaults to each item's parent)
      * @return array
      */
-    private function normalizeGradeValues($gradeItems , $gradeValues) {
+    private function normalizeGradeValues($gradeItems , $gradeValues, $gradeCategory = null) {
         $normalizedValues = [];
-        
-        foreach ($gradeValues as $id => $value) {
-            // if this grade item is using a scale
-            if ($this->isScaleItem($gradeItems[$id])) {
-                if ($gradeItems[$id]->get_parent_category()->aggregation == GRADE_AGGREGATE_SUM) {
-                    // Begin LSU MD-998
-                    if ($this->isZeroRangeItem($gradeItems[$id])) {
-                        unset($gradeItems[$id]);
-                        continue;
-                    }
-                    // End LSU MD-998
-                    $normalizedValues[$id] = $value / $gradeItems[$id]->grademax;
-                } else {
-                    if ($value > 1) {
-                        // Begin LSU MD-998
-                        if ($this->isZeroRangeItem($gradeItems[$id])) {
-                            unset($gradeItems[$id]);
-                            continue;
-                        }
-                        // End LSU MD-998
-                        $normalizedValues[$id] = $value / $gradeItems[$id]->grademax;
-                    } else {
-                        $normalizedValues[$id] = 0;
-                    }
-                }
-            } else {
-                // normalize using the item's max & min
-                // Begin LSU MD-998
-                if ($this->isZeroRangeItem($gradeItems[$id])) {
-                    unset($gradeItems[$id]);
-                    continue;
-                }
-                // End LSU MD-998
-                $normalizedValues[$id] = $value / ($gradeItems[$id]->grademax - $gradeItems[$id]->grademin);
-            }
 
+        foreach ($gradeValues as $id => $value) {
+            // BEGIN LSU MD-998: Normalise exactly like core grade_category::aggregate_grades() does before it calls
+            // aggregate_values_and_adjust_bounds(): Natural assumes a grademin of 0, every other aggregation maps
+            // grademin..grademax onto 0..1. The old maths (value / (max - min), and value / max for scales) was only
+            // right when grademin was 0, so a 50-100 item graded 100 counted as 200% and a -10..10 item graded 10
+            // as 50%. Zero-range items (grademax <= grademin) are still left out, as before.
+            if ($this->isZeroRangeItem($gradeItems[$id])) {
+                continue;
+            }
+            $aggregation = $gradeCategory ? $gradeCategory->aggregation : $gradeItems[$id]->get_parent_category()->aggregation;
+            $min = ($aggregation == GRADE_AGGREGATE_SUM) ? 0 : $gradeItems[$id]->grademin;
+            $normalizedValues[$id] = grade_grade::standardise_score($value, $min, $gradeItems[$id]->grademax, 0, 1);
+            // END LSU MD-998.
         }
         
         return $normalizedValues;
@@ -1009,6 +1018,11 @@ class grade_report_forecast extends grade_report {
      * @return void
      */
     private function storeItemAggregate($itemId, $aggregate) {
+        // BEGIN LSU MD-998: No aggregate (empty category) - leave it unstored so parents treat it as ungraded.
+        if ($aggregate === false) {
+            return;
+        }
+        // END LSU MD-998.
         $this->itemAggregates[$itemId] = [
             'grade' => $aggregate['grade'],
             'grademin' => $aggregate['grademin'],
@@ -1026,6 +1040,11 @@ class grade_report_forecast extends grade_report {
      * @return string
      */
     private function formatItemAggregateDisplay($gradeItem, $aggregate, $transformOnly = '') {
+        // BEGIN LSU MD-998: No aggregate (empty category) - show the plain no-grade marker.
+        if ($aggregate === false) {
+            return ($transformOnly == 'percentage-value') ? 0 : '-';
+        }
+        // END LSU MD-998.
         $value = $aggregate['grade'];
 
         if ($transformOnly == 'percentage-value') {
@@ -1117,6 +1136,7 @@ class grade_report_forecast extends grade_report {
      */
     private function formatRawInputData($data) {
         $grades = [];
+        $blankItemIds = [];
         $totalUngradedItemCount = 0;
 
         // iterate through each POSTed form element
@@ -1128,17 +1148,25 @@ class grade_report_forecast extends grade_report {
                 // increment the total available grade item count
                 $totalUngradedItemCount++;
 
-                // if a value has been input, format and add to results array
-                if ($value != '') {
-                    $grades[str_replace($this->getGradeItemInputPrefix(), '', $key)] = $value;
+                // BEGIN LSU MD-998: Remember which inputs were posted blank (the must-make target), and only accept
+                // finite numbers. Anything else ("0x10" passes the page's jQuery isNumeric check, "abc", arrays) used
+                // to reach the arithmetic and return a 500 with a stack trace, leaving the totals spinning forever.
+                $itemid = str_replace($this->getGradeItemInputPrefix(), '', $key);
+                if ($value === '') {
+                    $blankItemIds[] = $itemid;
+                } else if (is_string($value) && is_numeric(trim($value)) && is_finite((float) $value)) {
+                    // if a value has been input, format and add to results array
+                    $grades[$itemid] = (float) $value;
                 }
+                // END LSU MD-998.
             }
         }
 
         $formattedInputData = [
             'grades' => $grades,
             'totalUngradedItemCount' => $totalUngradedItemCount,
-            'inputGradeItemCount' => count($grades)
+            'inputGradeItemCount' => count($grades),
+            'blankItemIds' => $blankItemIds,
         ];
 
         return $formattedInputData;
@@ -1592,8 +1620,14 @@ class grade_report_forecast extends grade_report {
                         if (strpos($this->tabledata[$i][$name]['class'], ' item ')) {
                             $placeholder = isset($this->tabledata[$i][$name]['placeholder']) ? $this->tabledata[$i][$name]['placeholder'] : 'Enter grade';
                             $inputName = isset($this->tabledata[$i][$name]['inputName']) ? $this->tabledata[$i][$name]['inputName'] : 'default-input-gradeitem';
-                            
-                            if ($this->tabledata[$i][$name]['isScaleItem']) {
+
+                            // BEGIN LSU MD-998: A zero-range item (e.g. H5P, max grade 0) is rendered "static"
+                            // with an empty input name. Do not draw a nameless, unwired text box the student can
+                            // type into with no effect; show the plain "no grade" dash instead.
+                            if ($inputName === '') {
+                                $content = '-';
+                            } else if ($this->tabledata[$i][$name]['isScaleItem']) {
+                            // END LSU MD-998.
                                 $content = '<select name="' . $inputName . '">';
                                 
                                 $content .= '<option value="">Select</option>';
@@ -1763,3 +1797,47 @@ function grade_report_forecast_profilereport($course, $user, $viewasuser = false
  * @param stdClass $course Course object
  */
 function gradereport_forecast_myprofile_navigation(core_user\output\myprofile\tree $tree, $user, $iscurrentuser, $course) {}
+
+// BEGIN LSU MD-998: Access check shared by the AJAX endpoint (io.php).
+/**
+ * Whether the current user may see the projected grades of $userid in $course.
+ *
+ * Mirrors the gate in index.php: graders (moodle/grade:viewall in the course) may view anyone
+ * (only users sharing a group with them under separate groups without accessallgroups),
+ * a user may view their own forecast when it is enabled for students and the course shows grades,
+ * and a mentor/parent may view a user they hold moodle/grade:viewall over in the user context.
+ * io.php previously only called require_login(), so any logged-in user could POST another
+ * user's id (and any course id) and read that user's projected totals.
+ *
+ * @param stdClass $course
+ * @param context_course $context
+ * @param int $userid The user whose forecast is requested.
+ * @return bool
+ */
+function gradereport_forecast_can_view_user($course, context_course $context, int $userid): bool {
+    global $CFG, $DB, $USER;
+
+    if (!has_capability('gradereport/forecast:view', $context)) {
+        return false;
+    }
+    if (empty($userid) || isguestuser($userid) || !$DB->record_exists('user', ['id' => $userid, 'deleted' => 0])) {
+        return false;
+    }
+    if (has_capability('moodle/grade:viewall', $context)) {
+        // Separate groups: like index.php, a grader without accessallgroups only sees users in their groups.
+        if ($userid != $USER->id && groups_get_course_groupmode($course) == SEPARATEGROUPS
+                && !has_capability('moodle/site:accessallgroups', $context)) {
+            $mygroups = array_keys(groups_get_all_groups($course->id, $USER->id));
+            $theirgroups = array_keys(groups_get_all_groups($course->id, $userid));
+            return (bool) array_intersect($mygroups, $theirgroups);
+        }
+        return true;
+    }
+    if ($userid == $USER->id) {
+        $default = $CFG->grade_report_forecast_enabledforstudents ?? 1;
+        $enabled = grade_get_setting($course->id, 'report_forecast_enabledforstudents', $default);
+        return !empty($enabled) && !empty($course->showgrades) && has_capability('moodle/grade:view', $context);
+    }
+    return !empty($course->showgrades) && has_capability('moodle/grade:viewall', context_user::instance($userid));
+}
+// END LSU MD-998.

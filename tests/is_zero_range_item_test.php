@@ -14,6 +14,15 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+namespace gradereport_forecast;
+
+use advanced_testcase;
+use grade_item;
+use grade_report_forecast;
+use ReflectionMethod;
+
+defined('MOODLE_INTERNAL') || die();
+
 /**
  * Tests for the isZeroRangeItem() method in grade_report_forecast.
  *
@@ -21,36 +30,33 @@
  * grademax/grademin are temporarily mutated by blank_hidden_total_and_adjust_bounds()
  * are not falsely classified as zero-range (and thus wrongly rendered as static labels).
  *
+ * The method is private; we expose it via ReflectionMethod.
+ *
  * @package    gradereport_forecast
  * @category   test
- * @group      gradereport_forecast
- * @covers     grade_report_forecast
  * @copyright  2026 Louisiana State University
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */
-
-defined('MOODLE_INTERNAL') || die();
-
-global $CFG;
-require_once($CFG->dirroot . '/lib.php');
-
-/**
- * Unit tests for the isZeroRangeItem() private method (MD-998 regression guard).
+ * @covers     \grade_report_forecast::isZeroRangeItem
  *
- * The method is private; we expose it via ReflectionMethod.
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
-class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
-
+final class is_zero_range_item_test extends advanced_testcase {
+    /**
+     * Set up test fixtures.
+     */
     protected function setUp(): void {
         parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $this->resetAfterTest(true);
     }
 
-    // -----------------------------------------------------------------------
-    // Helpers
-    // -----------------------------------------------------------------------
-
-    /** Build a stub grade_report_forecast without running the constructor. */
+    /**
+     * Build a stub grade_report_forecast without running the constructor.
+     *
+     * @return grade_report_forecast
+     */
     private function make_report_stub(): grade_report_forecast {
         return $this->getMockBuilder(grade_report_forecast::class)
             ->disableOriginalConstructor()
@@ -62,23 +68,29 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
      * Invoke the private isZeroRangeItem() method.
      *
      * @param grade_report_forecast $report
-     * @param grade_item            $item
-     * @param float|null            $pristineGrademax
-     * @param float|null            $pristineGrademin
+     * @param grade_item $item
+     * @param float|null $pristinegrademax
+     * @param float|null $pristinegrademin
      * @return bool
      */
     private function call_is_zero_range(
         grade_report_forecast $report,
         grade_item $item,
-        ?float $pristineGrademax = null,
-        ?float $pristineGrademin = null
+        ?float $pristinegrademax = null,
+        ?float $pristinegrademin = null
     ): bool {
         $method = new ReflectionMethod(grade_report_forecast::class, 'isZeroRangeItem');
         $method->setAccessible(true);
-        return $method->invoke($report, $item, $pristineGrademax, $pristineGrademin);
+        return $method->invoke($report, $item, $pristinegrademax, $pristinegrademin);
     }
 
-    /** Build a minimal grade_item mock with the given bounds. */
+    /**
+     * Build a minimal grade_item mock with the given bounds.
+     *
+     * @param float $grademax
+     * @param float $grademin
+     * @return grade_item
+     */
     private function make_item(float $grademax, float $grademin): grade_item {
         $mock = $this->getMockBuilder(grade_item::class)
             ->disableOriginalConstructor()
@@ -89,12 +101,8 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
         return $mock;
     }
 
-    // -----------------------------------------------------------------------
-    // Tests — no pristine bounds (legacy behaviour, unchanged)
-    // -----------------------------------------------------------------------
-
     /**
-     * H5P activity: grademax=0, grademin=0 → must be zero-range.
+     * H5P activity: grademax=0, grademin=0 must be zero-range.
      */
     public function test_grademax_zero_grademin_zero_is_zero_range(): void {
         $report = $this->make_report_stub();
@@ -107,7 +115,7 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
     }
 
     /**
-     * Normal item: grademax=100, grademin=0 → must NOT be zero-range.
+     * Normal item: grademax=100, grademin=0 must NOT be zero-range.
      */
     public function test_normal_item_is_not_zero_range(): void {
         $report = $this->make_report_stub();
@@ -120,7 +128,7 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
     }
 
     /**
-     * Edge: grademax equals non-zero grademin (e.g. 5=5) → zero-range.
+     * Edge: grademax equals non-zero grademin (e.g. 5=5) is zero-range.
      */
     public function test_grademax_equals_nonzero_grademin_is_zero_range(): void {
         $report = $this->make_report_stub();
@@ -132,12 +140,8 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
         );
     }
 
-    // -----------------------------------------------------------------------
-    // Tests — pristine bounds (MD-998 regression: adjusted vs pristine)
-    // -----------------------------------------------------------------------
-
     /**
-     * Regression for MD-998 Melissa bug:
+     * Regression for MD-998 Melissa bug.
      *
      * A normal item (pristine 0-100) whose bounds are mutated by
      * blank_hidden_total_and_adjust_bounds() to 0-0 must NOT be detected as
@@ -177,7 +181,7 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
 
     /**
      * When pristine grademax is null (not supplied), the method falls back to
-     * reading from the grade_item object — preserving backward compatibility.
+     * reading from the grade_item object, preserving backward compatibility.
      */
     public function test_null_pristine_bounds_falls_back_to_item_values(): void {
         $report = $this->make_report_stub();
@@ -209,7 +213,7 @@ class gradereport_forecast_is_zero_range_item_test extends advanced_testcase {
         );
 
         // Normal forum item: pristine 0-100, but adjusted to 0-0 by hidden siblings.
-        $forum = $this->make_item(0.0, 0.0);   // post-mutation state on the object
+        $forum = $this->make_item(0.0, 0.0);
         $this->assertFalse(
             $this->call_is_zero_range($report, $forum, 100.0, 0.0),
             'Forum item with pristine 0-100 bounds must NOT be zero-range even if ' .
