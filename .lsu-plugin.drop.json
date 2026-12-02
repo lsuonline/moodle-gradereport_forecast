@@ -1,0 +1,15 @@
+{
+  "schema": 2,
+  "component": "gradereport_forecast",
+  "path": "grade/report/forecast",
+  "versions": [
+    {
+      "version": "2026093003",
+      "current": true,
+      "release": "4.5.3-Disingenuous_Dik-dik"
+    }
+  ],
+  "sourcetype": "lsu-internal",
+  "provenance": "LSU_BUILT",
+  "upstream": null
+}
