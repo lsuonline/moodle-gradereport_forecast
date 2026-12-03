@@ -1,0 +1,14 @@
+{
+  "schema": 2,
+  "component": "gradereport_forecast",
+  "path": "grade/report/forecast",
+  "versions": [
+    {
+      "version": "2017092600",
+      "current": true
+    }
+  ],
+  "sourcetype": "lsu-internal",
+  "provenance": "LSU_BUILT",
+  "upstream": null
+}
