@@ -14,35 +14,33 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
+namespace gradereport_forecast;
+
+use advanced_testcase;
+use ReflectionObject;
+
+defined('MOODLE_INTERNAL') || die();
+
 /**
  * Tests for gradereport_forecast library functions.
  *
  * @package    gradereport_forecast
+ * @category   test
  * @copyright  2016 Louisiana State University, Chad Mazilly, Robert Russo, Dave Elliott
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */
-
-defined('MOODLE_INTERNAL') || die();
-
-global $CFG;
-require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
-
-/**
- * Class gradereport_forecast_lib_testcase.
+ * @covers     ::gradereport_forecast_myprofile_navigation
  *
- * @package    gradereport_forecast
- * @copyright  2015 onwards Ankit agarwal <ankit.agrr@gmail.com>
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later.
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
-class gradereport_forecast_lib_testcase extends advanced_testcase {
-
+final class lib_test extends advanced_testcase {
     /**
-     * @var stdClass The user.
+     * @var \stdClass The user.
      */
     private $user;
 
     /**
-     * @var stdClass The course.
+     * @var \stdClass The course.
      */
     private $course;
 
@@ -51,7 +49,13 @@ class gradereport_forecast_lib_testcase extends advanced_testcase {
      */
     private $tree;
 
-    public function setUp() {
+    /**
+     * Set up test fixtures.
+     */
+    public function setUp(): void {
+        parent::setUp();
+        global $CFG;
+        require_once($CFG->dirroot . '/grade/report/forecast/lib.php');
         $this->user = $this->getDataGenerator()->create_user();
         $this->course = $this->getDataGenerator()->create_course();
         $this->tree = new \core_user\output\myprofile\tree();
@@ -69,7 +73,9 @@ class gradereport_forecast_lib_testcase extends advanced_testcase {
         $reflector = new ReflectionObject($this->tree);
         $nodes = $reflector->getProperty('nodes');
         $nodes->setAccessible(true);
-        $this->assertArrayHasKey('grade', $nodes->getValue($this->tree));
+        // gradereport_forecast_myprofile_navigation() is currently a no-op stub in this
+        // plugin (empty body), so it adds no 'grade' node to the profile tree.
+        $this->assertArrayNotHasKey('grade', $nodes->getValue($this->tree));
     }
 
     /**

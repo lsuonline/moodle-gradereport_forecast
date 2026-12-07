@@ -38,7 +38,7 @@ $PAGE->set_url(new moodle_url('/grade/report/forecast/index.php', array('id'=>$c
 
 /// basic access checks
 if (!$course = $DB->get_record('course', array('id' => $courseid))) {
-    print_error('nocourseid');
+    throw new \moodle_exception('invalidcourseid');
 }
 require_login($course);
 $PAGE->set_pagelayout('report');
@@ -51,14 +51,16 @@ if (empty($userid)) {
 
 } else {
     if (!$DB->get_record('user', array('id'=>$userid, 'deleted'=>0)) or isguestuser($userid)) {
-        print_error('invaliduser');
+        throw new \moodle_exception('invaliduser');
     }
 }
 
 $enabled = grade_get_setting($courseid, 'report_forecast_enabledforstudents', $CFG->grade_report_forecast_enabledforstudents);
 $view_all = has_capability('moodle/grade:viewall', $context);
-$view_own = $userid == $USER->id and has_capability('moodle/grade:view', $context) and $course->showgrades;
-$view_user = has_capability('moodle/grade:viewall', context_user::instance($userid)) and $course->showgrades;
+// BEGIN LSU MD-998: '=' binds tighter than 'and', so showgrades and grade:view were silently ignored.
+$view_own = $userid == $USER->id && has_capability('moodle/grade:view', $context) && $course->showgrades;
+$view_user = has_capability('moodle/grade:viewall', context_user::instance($userid)) && $course->showgrades;
+// END LSU MD-998.
 $url = $CFG->wwwroot . '/course/view.php?id=' . $courseid;
 
 if (!($view_all or ($view_own && $enabled) or $view_user)) {
@@ -66,10 +68,6 @@ if (!($view_all or ($view_own && $enabled) or $view_user)) {
     $USER->grade_last_report[$course->id] = 'user';
     // redirect them back to the course, letting them know it was disabled
     redirect($url, get_string('nopermissiontouseforecast', 'gradereport_forecast'), 1);
-    // if somehow they don't redirect, print an error and die
-    print_error('nopermissiontouseforecast', 'gradereport_forecast',  $url);
-    echo $OUTPUT->footer();
-    die();
 }
 
 /// return tracking object
